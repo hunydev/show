@@ -35,17 +35,20 @@ const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, p) => { if (a === b || p <= 0) return a; if (p >= 1) return b; const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(lerp(v, y[i], p)).toString(16).padStart(2, '0')).join(''); };
 
 /* ── 그림 불러오기 ─────────────────────── */
-const SHOTS = ['huny.dev', 'chimera.huny.dev', 'tts.huny.dev', 'sing.huny.dev', 'hwanse.dev', 'clock.huny.dev', 'sejong.huny.dev', 'anime.huny.dev', '3d.huny.dev', 'learn.huny.dev', 'fsd.huny.dev', 'roket.huny.dev', 'gacha.huny.dev', 'layers.huny.dev'];
+const SHOTS = ['huny.dev', 'chimera.huny.dev', 'tts.huny.dev', 'sing.huny.dev', 'hwanse.dev', 'clock.huny.dev', 'sejong.huny.dev', 'anime.huny.dev', '3d.huny.dev', 'learn.huny.dev', 'fsd.huny.dev', 'roket.huny.dev', 'gacha.huny.dev', 'layers.huny.dev', 'huny.dev.m', 'hwanse.dev.m'];
 const img = {};
 const pause = ms => new Promise(ok => setTimeout(ok, ms));
 async function retry(job) { for (let i = 0; i < 3; i++) { try { return await job(); } catch { await pause(300 * (i + 1)); } } } // 끝내 실패해도 재생은 한다
-const pull = (key, src) => retry(async () => { const i = new Image(); i.src = src; await i.decode(); img[key] = i; });
+const pull = (key, src) => retry(async () => {
+  const i = new Image(); await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = src; });
+  await Promise.race([i.decode().catch(() => {}), pause(1200)]); img[key] = i; // 뒤에 열린 탭에서는 디코딩이 미뤄지므로 오래 기다리지 않는다
+});
 const FACES = { 'Show KR': 'kr-black', 'Show KR Text': 'kr-bold', 'Show Mono': 'mono', 'Show Serif': 'serif', 'Show Pixel': 'pixel' };
 const face = ([name, file]) => retry(async () => { document.fonts.add(await new FontFace(name, `url(fonts/${file}.woff2)`).load()); });
-export async function load() {
-  await Promise.all([...SHOTS.map(n => pull(n, `img/${n}.webp`)), pull('wall', 'img/wall.webp'), ...Object.entries(FACES).map(face)]);
-  L = null;
-}
+// 첫 화면의 대표 장면에 필요한 것부터 받고, 나머지를 이어서 받는다
+export async function loadFirst() { await Promise.all([pull('wall', 'img/wall.webp'), ...Object.entries(FACES).map(face)]); L = null; }
+export async function loadRest() { await Promise.all(SHOTS.map(n => pull(n, `img/${n}.webp`))); }
+export async function load() { await loadFirst(); await loadRest(); }
 
 /* ── 글자 ─────────────────────────────── */
 let c; // 현재 그리는 컨텍스트
@@ -89,11 +92,12 @@ function layout(W, H) {
   // 로고 + 이름
   L.nameSize = P ? W * .2 : Math.min(L.k * 560, W * .145);
   const nw = width('후니데브', KR, L.nameSize, -.05), gap = L.k * 200;
-  L.logoC = P ? [L.cx, H * .36] : [L.cx - (nw + gap) / 2, L.cy * .96];
-  L.nameX = P ? L.cx : L.logoC[0] + L.k * 353 + gap; L.nameY = P ? H * .36 + L.k * 357 + W * .27 : L.cy * .96 + L.nameSize * .36;
+  const ly = H * .3 - Math.max(0, W * 1.95 - H) * .6;
+  L.logoC = P ? [L.cx, ly] : [L.cx - (nw + gap) / 2, L.cy * .96];
+  L.nameX = P ? L.cx : L.logoC[0] + L.k * 353 + gap; L.nameY = P ? ly + L.k * 357 + W * .25 : L.cy * .96 + L.nameSize * .2; L.nameW = nw;
   L.logo0 = [L.cx, P ? H * .42 : L.cy * .96]; L.logo = markBars(...L.logo0, L.k);
   // 편집기
-  L.side = P ? W * .33 : W * .2; L.tab = P ? H * .06 : H * .09;
+  L.side = P ? W * .33 : W * .2; L.rail = P ? W * .12 : L.side; L.tab = P ? H * .06 : H * .09;
   // 읽는 문장
   const big = '앱 예순아홉 개를'; L.vs = fit(big, KR, P ? W * .2 : H * .19, W - 2 * m, -.03);
   const vw = width(big, KR, L.vs, -.03); L.vx = (W - vw) / 2; L.vy = i => L.cy * .97 + (i - 1) * L.vs * 1.32 + L.vs * .36;
@@ -129,6 +133,7 @@ const KEYS = {
     [-.15, .5, out, L => s(L.hMid.A, WHITE)],
     [3, .8, inOut, L => s(L.hSide.A, WHITE)],
     [6.15, .7, inOut, L => s({ x: L.side / 2, y: L.cy, w: L.side, h: L.H + 2 }, ORANGE)],
+    [9.8, .6, inOut, L => s({ x: L.rail / 2, y: L.cy, w: L.rail, h: L.H + 2 }, ORANGE)],
     [14.05, .6, inOut, L => s({ x: L.tok[0].x + L.tok[0].wa / 2, y: L.vy(0) - L.vs * .36, w: L.tok[0].wa + L.vs * .16, h: L.vs * 1.14, r: L.vs * .12 }, RED)],
     [16, .4, back, L => s({ x: L.tok[0].x + L.tok[0].wb / 2, y: L.vy(0) - L.vs * .36, w: L.tok[0].wb + L.vs * .16, h: L.vs * 1.14, r: L.vs * .12 }, RED)],
     [17.3, .5, inOut, L => s({ x: L.cx - L.W * .28, y: L.cy * .92, w: L.W * .1, h: L.H * .34 }, WINE)],
@@ -139,7 +144,7 @@ const KEYS = {
     [37.9, .6, inOut, L => s(L.row(0), WHITE)],
     [46.05, .5, inOut, L => s(L.hp(0), '#4ADE80')],
     [52.9, .4, inOut, L => s({ ...L.hp(0), x: -L.W }, '#4ADE80')],
-    [56.05, .6, inOut, L => s(L.hBig.A, INK)],
+    [56.05, .6, inOut, L => s(L.hBig.A, ORANGE)],
     [59.5, .6, inOut, L => s(L.wallBar.A, INK)], [60.15, 0, out, L => s(L.wallBar.A, INK, 0)],
     [67.6, 0, out, L => s(L.wallBar.A, ORANGE)], [67.9, .7, inOut, L => s(L.logo.A, WHITE)],
   ],
@@ -148,6 +153,7 @@ const KEYS = {
     [.55, .6, fall, L => s(L.hMid.B, WHITE)],
     [3, .8, inOut, L => s(L.hSide.B, WHITE)],
     [6.15, .7, inOut, L => s({ x: L.side + L.tab * 1.6, y: 3 * L.u, w: L.tab * 3.2, h: 7 * L.u }, '#6B8CFF')],
+    [9.8, .6, inOut, L => s({ x: L.rail + L.tab * 1.6, y: 3 * L.u, w: L.tab * 3.2, h: 7 * L.u }, '#6B8CFF')],
     [14.05, .6, inOut, L => s({ x: L.tok[1].x + L.tok[1].wa / 2, y: L.vy(1) - L.vs * .36, w: L.tok[1].wa + L.vs * .16, h: L.vs * 1.14, r: L.vs * .12 }, RED)],
     [16.5, .4, back, L => s({ x: L.tok[1].x + L.tok[1].wb / 2, y: L.vy(1) - L.vs * .36, w: L.tok[1].wb + L.vs * .16, h: L.vs * 1.14, r: L.vs * .12 }, RED)],
     [17.3, .5, inOut, L => s({ x: L.cx + L.W * .28, y: L.cy * .92, w: L.W * .1, h: L.H * .34 }, WINE)],
@@ -158,7 +164,7 @@ const KEYS = {
     [37.9, .6, inOut, L => s({ ...L.row(2), x: -L.W }, WHITE)], [41.3, .5, out, L => s(L.row(2), WHITE)],
     [46.05, .5, inOut, L => s(L.hp(2), '#4ADE80')],
     [52.9, .4, inOut, L => s({ ...L.hp(2), x: -L.W }, '#4ADE80')],
-    [56.05, .6, inOut, L => s(L.hBig.B, INK)],
+    [56.05, .6, inOut, L => s(L.hBig.B, ORANGE)],
     [59.5, .6, inOut, L => s(L.wallBar.B, INK)], [60.15, 0, out, L => s(L.wallBar.B, INK, 0)],
     [67.6, 0, out, L => s(L.wallBar.B, ORANGE)], [67.9, .7, inOut, L => s(L.logo.B, WHITE)],
   ],
@@ -168,6 +174,7 @@ const KEYS = {
     [1.8, .22, out, L => s(L.hMid.C, WHITE)],
     [3, .8, inOut, L => s(L.hSide.C, WHITE)],
     [6.15, .7, inOut, L => s({ x: L.side + (L.W - L.side) / 2, y: L.tab / 2, w: L.W - L.side, h: L.tab }, '#333338')],
+    [9.8, .6, inOut, L => s({ x: L.rail + (L.W - L.rail) / 2, y: L.tab / 2, w: L.W - L.rail, h: L.tab }, '#333338')],
     [14.05, .6, inOut, L => s({ x: L.cx, y: L.vy(2) + L.vs * .24, w: L.W - 2 * L.vx, h: 12 * L.u }, WINE)],
     [17.3, .5, inOut, L => s({ x: L.cx, y: L.cy * .92, w: L.W * .1, h: L.H * .34 }, WINE)],
     [17.8, 0, out, L => s({ x: L.cx, y: L.cy * .92, w: L.W * .1, h: L.H * .34 }, WINE, 0)],
@@ -177,7 +184,7 @@ const KEYS = {
     [37.9, .6, inOut, L => s({ ...L.row(1), x: L.W * 2 }, WHITE)], [39.8, .5, out, L => s(L.row(1), WHITE)], [40.6, .9, inOut, L => s(L.row(1), WHITE, .16)],
     [46.05, .5, inOut, L => s(L.hp(1), '#4ADE80')],
     [52.9, .4, inOut, L => s({ ...L.hp(1), x: -L.W }, '#4ADE80')],
-    [56.05, .6, inOut, L => s(L.hBig.C, INK)],
+    [56.05, .6, inOut, L => s(L.hBig.C, ORANGE)],
     [59.5, .6, inOut, L => s(L.wallBar.C, INK)], [60.15, 0, out, L => s(L.wallBar.C, INK, 0)],
     [67.6, 0, out, L => s(L.wallBar.C, ORANGE)], [67.9, .7, inOut, L => s(L.logo.C, WHITE)],
   ],
@@ -219,7 +226,7 @@ const HITS = [[48.5, 980], [49.5, 730], [50, 410], [50.5, 260], [51, 90], [52, 0
 const CUTS = {
   A: ['3d.huny.dev', 'sejong.huny.dev', 'roket.huny.dev', 'chimera.huny.dev'], C: ['learn.huny.dev', 'gacha.huny.dev', 'clock.huny.dev', 'hwanse.dev'], B: ['anime.huny.dev', 'fsd.huny.dev', 'layers.huny.dev', 'clock.huny.dev'],
 };
-const FOCUS = { '3d.huny.dev': .3, 'anime.huny.dev': .5, 'roket.huny.dev': .86, 'chimera.huny.dev': .74, 'learn.huny.dev': .78, 'clock.huny.dev': .5, 'fsd.huny.dev': .5, 'sing.huny.dev': .9, 'tts.huny.dev': .0 };
+const FOCUS = { '3d.huny.dev': .36, 'anime.huny.dev': .5, 'roket.huny.dev': .86, 'chimera.huny.dev': .74, 'learn.huny.dev': .78, 'clock.huny.dev': .5, 'fsd.huny.dev': .5, 'sing.huny.dev': .9, 'tts.huny.dev': .0 };
 const cutOf = (g, t) => { const n = { A: 0, C: 1, B: 2 }[g], q = clamp((t - 56.9 - n * .25) / .75, 0, 3.999); return [CUTS[g][Math.floor(q)], q % 1]; };
 
 const draw = {
@@ -244,17 +251,17 @@ const draw = {
     draw.homeFiles = files;
   },
   homeOver(t) {
-    const { W, H, P, u, side, tab } = L, files = draw.homeFiles || [];
+    const { W, H, P, side, tab, rail } = L, files = draw.homeFiles || [], nar = P ? seg(t, 9.8, .25) : 0, sx = lerp(side, rail, P ? seg(t, 9.8, .6, inOut) : 0);
     const fz = P ? W * .031 : H * .027, gap = P ? H * .038 : H * .062, x = P ? W * .035 : W * .022;
-    text('HUNYDEV', x, tab * .5 + fz * .36, fz * .86, { font: MONO, color: INK, ls: .06, p: seg(t, 6.7, .4) });
+    text('HUNYDEV', x, tab * .5 + fz * .36, fz * .86, { font: MONO, color: INK, ls: .06, p: seg(t, 6.7, .4), alpha: 1 - nar });
     files.forEach((f, i) => {
-      const y = tab + gap * (i + .9), on = i === 0 && t > 9.8, p = seg(t, 6.8 + i * .125, .35);
+      const y = tab + gap * (i + .9), on = !P && i === 0 && t > 9.8, p = seg(t, 6.8 + i * .125, .35);
       if (on) { c.save(); c.globalAlpha = seg(t, 9.8, .2); c.fillStyle = INK; c.fillRect(0, y - gap * .58, side, gap * .86); c.restore(); }
-      text(f, x, y, fit('design-system.json', MONO, fz, side - x * 1.5), { font: MONO, color: on ? WHITE : INK, ls: -.02, p });
+      text(f, x, y, fit('design-system.json', MONO, fz, side - x * 1.5), { font: MONO, color: on ? WHITE : INK, ls: -.02, p, alpha: 1 - nar });
     });
-    text('Welcome', side + tab * .5, tab * .5 + fz * .36, fz, { font: MONO, color: WHITE, ls: -.02, p: seg(t, 6.9, .4) });
-    const p = seg(t, 9.9, .7), h = H - tab, r = { x: side + (W - side) / 2, y: tab + h / 2 + (1 - p) * h, w: W - side, h };
-    if (p > 0) { c.save(); box(side, tab, W - side, h); c.clip(); cover(img['huny.dev'], r, { fx: P ? .3 : 0, fy: 0, zoom: 1 + (t - 9.9) * .012 }); c.restore(); }
+    text('Welcome', sx + tab * .5, tab * .5 + fz * .36, fz, { font: MONO, color: WHITE, ls: -.02, p: seg(t, 6.9, .4) });
+    const p = seg(t, 9.9, .7), h = H - tab, r = { x: rail + (W - rail) / 2, y: tab + h / 2 + (1 - p) * h, w: W - rail, h };
+    if (p > 0) { c.save(); box(rail, tab, W - rail, h); c.clip(); cover(img[P ? 'huny.dev.m' : 'huny.dev'], r, { fx: 0, fy: P ? seg(t, 11.2, 2.4, inOut) * .8 : 0, zoom: P ? 1 : 1 + (t - 9.9) * .012 }); c.restore(); }
   },
   voice(t) {
     const { W, H, P, u, cy, vs, vx, vy, tok } = L;
@@ -344,8 +351,8 @@ const draw = {
       if (hp === 0) text('쓰러졌다!', P ? L.cx : m + width('0', PX, z) + z * .3, P ? y + z * .5 : y, z * .36, { font: PX, color: WHITE, align: al, ls: 0 });
       text('환세취호전, 궁금하면 직접 실험합니다.', m, P ? H * .83 : H * .915, fit('환세취호전, 궁금하면 직접 실험합니다.', PX, P ? W * .05 : H * .036, W - 2 * m), { font: PX, color: WHITE, ls: 0, alpha: ft >= 47.5 ? 1 : 0 });
     } else {
-      const q = clamp((t - 53.2) / 1.1), cells = Math.round(12 * 2 ** (Math.floor(q * 6) * .9)), im = img['hwanse.dev']; if (!im) return;
-      const k = Math.max(W / im.width, H / im.height) * (1 + (t - 53.2) * .01), sw = W / k, sh = H / k, sx = (im.width - sw) * (P ? lerp(.42, .92, inOut(clamp((t - 53.9) / 1.9))) : .5), sy = (im.height - sh) * .3;
+      const q = clamp((t - 53.2) / 1.1), cells = Math.round(12 * 2 ** (Math.floor(q * 6) * .9)), im = img[P ? 'hwanse.dev.m' : 'hwanse.dev']; if (!im) return;
+      const k = Math.max(W / im.width, H / im.height) * (P ? 1 : 1 + (t - 53.2) * .01), sw = W / k, sh = H / k, sx = (im.width - sw) * .5, sy = (im.height - sh) * (P ? 0 : .3);
       if (q >= 1) { c.drawImage(im, sx, sy, sw, sh, 0, 0, W, H); return; }
       const cw = Math.min(cells, 1200), ch = Math.max(1, Math.round(cw * H / W)); tiny.width = cw; tiny.height = ch; tiny.getContext('2d').drawImage(im, sx, sy, sw, sh, 0, 0, cw, ch);
       c.imageSmoothingEnabled = false; c.drawImage(tiny, 0, 0, cw, ch, 0, 0, W, H); c.imageSmoothingEnabled = true;
@@ -358,14 +365,14 @@ const draw = {
   apps(t) {
     const { W, H, P, m, wall } = L; if (t < 60) return;
     const n = t < 60.2 ? 3 : Math.max(3, TILES.filter(k => t > k.at + .15).length), q = seg(t, 66.2, .4, inOut), x = P ? m : wall.right + W * .045, room = W - m - x;
-    const z = P ? W * .25 : fit('69', KR, H * .42, room, -.06), y = P ? wall.bottom + z * .95 : H * .5, z2 = fit('웹 도구와 놀이터', KR, P ? W * .075 : H * .07, P ? W * .46 : room);
+    const z = P ? W * .25 : fit('69', KR, H * .42, room, -.06), y = P ? wall.bottom + z * .95 : H * .5, z2 = fit('시계부터 코덱까지.', KR, P ? W * .075 : H * .07, P ? W * .46 : room);
     text(String(n), x, y, z, { color: INK, ls: -.06, p: seg(t, 60.1, .5), q });
-    if (P) { const x2 = x + width('69', KR, z, -.06) + W * .05; text('시계부터', x2, y - z2 * 1.25, z2, { color: INK, p: seg(t, 62.3, .5), q }); text('음성 코덱까지.', x2, y, z2, { color: INK, p: seg(t, 62.45, .5), q }); }
-    else { text('시계부터', x, y + z2 * 1.5, z2, { color: INK, p: seg(t, 62.3, .5), q }); text('음성 코덱까지.', x, y + z2 * 2.75, z2, { color: INK, p: seg(t, 62.45, .5), q }); }
+    if (P) { const x2 = x + width('69', KR, z, -.06) + W * .05; text('직접 만든 앱,', x2, y - z2 * 1.25, z2, { color: INK, p: seg(t, 62.3, .5), q }); text('시계부터 코덱까지.', x2, y, z2, { color: INK, p: seg(t, 62.45, .5), q }); }
+    else { text('직접 만든 앱,', x, y + z2 * 1.5, z2, { color: INK, p: seg(t, 62.3, .5), q }); text('시계부터 코덱까지.', x, y + z2 * 2.75, z2, { color: INK, p: seg(t, 62.45, .5), q }); }
   },
   appsOver(t, bars) {
     const { wall, W, H, P, u } = L;
-    if (t < 60.15) { for (const g of 'ACB') { const [n, q] = cutOf(g, t); if (t < 56.9 + { A: 0, C: .25, B: .5 }[g] - .25) continue; const r = bars[g]; cover(img[n], r, { fx: FOCUS[n] ?? .5, fy: .5, zoom: (n === 'sejong.huny.dev' ? 1.25 : 1.02) + q * .05 + (1 - seg(q, 0, .2)) * .1 }); } return; }
+    if (t < 60.15) { for (const g of 'ACB') { const [n, q] = cutOf(g, t); if (t < 56.9 + { A: 0, C: .25, B: .5 }[g] - .25) continue; const r = bars[g]; cover(img[n], r, { fx: FOCUS[n] ?? .5, fy: .5, zoom: ({ 'sejong.huny.dev': 1.25, '3d.huny.dev': 1.14, 'anime.huny.dev': 1.2 }[n] ?? 1.02) + q * .05 + (1 - seg(q, 0, .2)) * .1 }); } return; }
     if (t > 67.65) return;
     const open = seg(t, 60.15, .9, inOut) - seg(t, 66.7, .8, inOut), gap = wall.cell * .09 * open, A = img.wall, push = 1;
     TILES.forEach((k, i) => {
@@ -379,7 +386,7 @@ const draw = {
   },
   logo() {},
   logoOver(t) {
-    const { k, P } = L, mv = seg(t, 69.65, .6, inOut), logoC = [0, 1].map(i => lerp(L.logo0[i], L.logoC[i], mv));
+    const { k, P, W } = L, mv = seg(t, 69.65, .6, inOut), logoC = [0, 1].map(i => lerp(L.logo0[i], L.logoC[i], mv));
     const p = seg(t, 69, .5, back);
     if (t >= 69) {
       const ox = logoC[0] - 507 * k, oy = logoC[1] - 522 * k;
@@ -394,16 +401,19 @@ const draw = {
       c.save(); c.translate(ox + 602 * k, oy + 550 * k); c.scale(k * Math.max(0, e), k * Math.max(0, e) * Math.max(.08, bl)); c.fillStyle = '#BC4527'; c.beginPath(); c.arc(0, 0, 72, 0, 7); c.fill(); c.fillStyle = WHITE; c.beginPath(); c.arc(27, -25, 20, 0, 7); c.fill(); c.restore();
     }
     text('후니데브', L.nameX, L.nameY, L.nameSize, { align: P ? 'center' : 'left', ls: -.05, p: seg(t, 70.05, .7), alpha: clamp((t - 70.05) / .1) });
+    const tag = '목소리를 만들고, 웹으로 실험합니다.', tz = fit(tag, TX, L.nameSize, L.nameW * .98, -.02);
+    text(tag, L.nameX + (P ? 0 : L.nameSize * .04), L.nameY + (P ? W * .1 : L.nameSize * .42), tz, { font: TX, align: P ? 'center' : 'left', ls: -.02, p: seg(t, 71.5, .6) });
   },
 };
 const MARKPATH = new Path2D('M224 165H310Q380 165 380 235V452C381 470 392 466 406 456C418 448 430 446 438 439C433 428 426 421 426 407C426 387 445 379 470 379C486 379 502 385 507 376C505 360 496 352 496 333C496 313 510 305 528 305C568 308 603 350 618 396C622 408 629 415 641 421C695 450 728 502 728 556C728 584 722 604 716 622C711 635 704 642 704 649C708 657 718 665 727 672Q736 677 745 669L829 601Q849 582 831 563L757 511C742 460 707 415 664 392C648 386 638 381 637 366L634 300V235Q634 165 704 165H790Q860 165 860 239V805Q860 879 788 879H690C648 879 632 862 628 836C620 745 536 678 428 678H398Q380 678 380 696V805Q380 879 308 879H226Q154 879 154 805V239Q154 165 224 165Z');
+const door = { x: 0, y: 0, size: 0 }; // 첫 화면 제목: 왼쪽, 가운데 높이, 글자 크기
 const tiny = document.createElement('canvas');
 const WIPER = [null, 'A', 'B', 'C', 'B', 'A', 'C', 'C'];
 
 /* ── 한 프레임 ─────────────────────────── */
 export const sceneAt = t => { let i = 0; while (i < SCENES.length - 1 && t >= SCENES[i + 1].t) i++; return i; };
-export function render(ctx, W, H, t, { ptr = null, blink = 1 } = {}) {
-  c = ctx; layout(W, H); c.globalAlpha = 1;
+export function render(ctx, W, H, t, { ptr = null, blink = 1, gate = null } = {}) {
+  c = ctx; layout(W, H); if (gate) Object.assign(door, gate); c.globalAlpha = 1;
   const i = sceneAt(t), id = SCENES[i].id, bars = { A: bar('A', t), B: bar('B', t), C: bar('C', t) };
   const paint = (k, clip) => { c.save(); if (clip) { c.beginPath(); c.rect(...clip); c.clip(); } c.fillStyle = BG[k]; c.fillRect(0, 0, W, H); draw[SCENES[k].id](t, ptr); c.restore(); };
   const from = (b, p) => { const x0 = lerp(b.x - b.w / 2, 0, p), y0 = lerp(b.y - b.h / 2, 0, p), x1 = lerp(b.x + b.w / 2, W, p), y1 = lerp(b.y + b.h / 2, H, p); return [x0, y0, x1 - x0, y1 - y0]; };
@@ -414,11 +424,13 @@ export function render(ctx, W, H, t, { ptr = null, blink = 1 } = {}) {
   // 막대
   if (id === 'riano' && t >= 27) { const k = tangent(t, ptr), q = seg(t, 27, .3, inOut); Object.assign(bars.B, { x: lerp(bars.B.x, k.X, q), y: lerp(bars.B.y, k.Y, q), rot: k.rot * q }); }
   if (id === 'hwanse' && t < 52.9) { const ft = Math.floor(t * 15) / 15; HITS.forEach(([a], j) => { const n = 'ACBACB'[j], d = ft - a; if (d > -.2 && d < .2) { bars[n].x += L.px * (d < 0 ? 5 : -1) * (d < 0 ? 1 : 2); if (Math.abs(d) < .07) bars[n].col = WHITE; } }); }
-  if (t < 0) { // 여는 화면: 제목 끝에서 깜박이는 커서
-    const ttl = '후니데브 쇼릴', z = fit(ttl, KR, L.P ? W * .13 : H * .15, W * .8), n = Math.ceil(ttl.length * (1 - clamp((t - PRE) / .6))), full = width(ttl, KR, z, -.04), w = width(ttl.slice(0, n), KR, z, -.04), x0 = L.cx - full / 2 - 12 * L.u, y = L.cy * .96, f = seg(t, -.3, .15, inOut);
-    text(ttl.slice(0, n), x0, y + z * .36, z, { ls: -.04 });
-    const q = seg(t, -.15, .5); if (t < -.15) { bars.A = { ...bars.A, x: lerp(x0 + w + 20 * L.u, L.cx, f), y, w: 12 * L.u, h: z * 1.06, a: blink }; } else { const g = L.hMid.A; bars.A = { x: lerp(L.cx, g.x, q), y: lerp(y, g.y, q), w: lerp(12 * L.u, g.w, q), h: lerp(z * 1.06, g.h, q), r: g.r * q, col: WHITE, a: 1, rot: 0 }; }
-  } else if (t < .35) { const z = fit('후니데브 쇼릴', KR, L.P ? W * .13 : H * .15, W * .8), q = seg(t, -.15, .5), g = L.hMid.A; bars.A = { ...bars.A, x: lerp(L.cx, g.x, q), y: lerp(L.cy * .96, g.y, q), w: lerp(12 * L.u, g.w, q), h: lerp(z * 1.06, g.h, q), r: g.r * q }; }
+  if (t < .35) { // 제목 끝에서 깜박이던 커서가 글자를 지우고 첫 막대가 된다
+    const ttl = '후니데브 쇼릴', z = door.size || fit(ttl, KR, H * .15, W * .8), x0 = door.size ? door.x : L.cx - width(ttl, KR, z, -.04) / 2, y0 = door.size ? door.y : L.cy * .96;
+    const n = Math.ceil(ttl.length * (1 - clamp((t - PRE) / .6))), w = width(ttl.slice(0, n), KR, z, -.04), f = seg(t, -.3, .2, inOut), q = seg(t, -.15, .5), g = L.hMid.A;
+    if (t < 0) text(ttl.slice(0, n), x0, y0 + z * .36, z, { ls: -.04 });
+    const thin = Math.max(3, z * .07);
+    bars.A = { x: lerp(lerp(x0 + w + z * .12, L.cx, f), g.x, q), y: lerp(lerp(y0, L.cy * .96, f), g.y, q), w: lerp(thin, g.w, q), h: lerp(z * 1.06, g.h, q), r: g.r * q, col: WHITE, a: t <= PRE ? blink : 1, rot: 0 };
+  }
   if (!(id === 'logo' && t >= 69)) for (const n of 'CAB') drawBar(bars[n]);
   c.globalAlpha = 1; draw[id + 'Over']?.(t, bars, ptr); c.globalAlpha = 1;
 }

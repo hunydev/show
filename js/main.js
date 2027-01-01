@@ -1,4 +1,4 @@
-import { render, load, SCENES, END, PRE, sceneAt } from './reel.js';
+import { render, loadFirst, loadRest, SCENES, END, PRE, sceneAt } from './reel.js';
 
 const $ = id => document.getElementById(id), body = document.body;
 const stage = $('stage'), ctx = stage.getContext('2d', { alpha: false });
@@ -33,15 +33,17 @@ function play() {
 }
 function pause() { playing = false; cut(); body.classList.add('paused'); $('play').setAttribute('aria-label', '재생'); stir(); }
 function seek(x) { t = Math.min(END, Math.max(0, x)); base = performance.now() - t * 1000; if (t < END) $('end').hidden = true; if (playing) { cue(); } draw(); }
-function start(quiet) {
+function start(quiet, from = PRE) {
   if (started || $('go').disabled) return; started = true; if (quiet) setMute(true);
-  body.classList.remove('gate'); $('gate').hidden = true; t = PRE; play(); $('play').focus({ preventScroll: true, focusVisible: false });
+  const door = gateBox();
+  body.classList.remove('gate'); $('gate').hidden = true; t = from; render(ctx, W, H, t, { ptr, gate: door }); play(); $('play').focus({ preventScroll: true, focusVisible: false });
 }
 function setMute(m) { muted = m; if (gain) gain.gain.setTargetAtTime(m ? 0 : 1, ac.currentTime, .02); body.classList.toggle('muted', m); $('sound').setAttribute('aria-label', m ? '소리 켜기' : '소리 끄기'); }
 
 /* 그리기 */
 const ptr = { x: null, p: 0, want: 0 };
-function draw(blink = 1) { render(ctx, W, H, t, { ptr, blink }); panel(); }
+function gateBox() { const k = W / innerWidth, e = $('title'), b = e.getBoundingClientRect(); return { x: b.left * k, y: (b.top + b.height / 2) * k, size: parseFloat(getComputedStyle(e).fontSize) * k }; }
+function draw(blink = 1) { render(ctx, W, H, t, { ptr, blink, gate: started ? null : gateBox() }); panel(); }
 function tick() {
   if (!playing) return;
   t = (performance.now() - base) / 1000;
@@ -53,7 +55,7 @@ function tick() {
 function finish() { $('end').hidden = false; body.classList.remove('idle'); }
 function resize() {
   const d = Math.min(window.devicePixelRatio || 1, 2); let w = innerWidth * d, h = innerHeight * d; const k = Math.min(1, 2560 / Math.max(w, h));
-  W = stage.width = Math.round(w * k); H = stage.height = Math.round(h * k); draw();
+  W = stage.width = Math.round(w * k); H = stage.height = Math.round(h * k); cuts(); draw();
 }
 
 /* 조작 막대 */
@@ -72,6 +74,18 @@ function panel() {
 }
 let idle; function stir() { body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (playing && !$('bar').matches(':hover') && !document.querySelector('#bar :focus-visible')) body.classList.add('idle'); }, 2600); }
 
+/* 첫 화면의 대표 장면 세 컷: 누르면 그 장면부터 본다 */
+const CUTS = [{ at: 19.9, from: 14, name: '글자를 목소리로' }, { at: 49.62, from: 46, name: '게임을 실험으로' }, { at: 63.5, from: 56, name: '로고를 앱 69개로' }].map(k => {
+  const b = document.createElement('button'), v = document.createElement('canvas'), l = document.createElement('span'), n = document.createElement('b'), m = document.createElement('time');
+  b.type = 'button'; n.textContent = k.name; n.style.fontWeight = 400; m.textContent = `${Math.floor(k.from / 60)}:${String(k.from % 60).padStart(2, '0')}`; b.setAttribute('aria-label', `${k.name}, ${k.from}초부터 보기`);
+  v.setAttribute('aria-hidden', 'true'); l.append(n, m); b.append(v, l); b.onclick = () => start(false, k.from); $('cuts').append(b); return { ...k, v };
+});
+let ready = false;
+function cuts() {
+  if (started || !ready) return; const d = Math.min(devicePixelRatio || 1, 2);
+  for (const k of CUTS) { const w = Math.round(k.v.clientWidth * d), h = Math.round(k.v.clientHeight * d); if (!w || !h) continue; k.v.width = w; k.v.height = h; render(k.v.getContext('2d'), w, h, k.at); }
+}
+
 $('go').onclick = () => start(false); $('mute-go').onclick = () => start(true);
 $('play').onclick = () => playing ? pause() : play(); $('again').onclick = () => { t = 0; play(); };
 $('sound').onclick = () => setMute(!muted);
@@ -84,7 +98,7 @@ document.addEventListener('pointerleave', () => { ptr.want = 0; });
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || ['Tab', 'Shift', 'Escape'].includes(e.key) || /^F\d+$/.test(e.key)) return;
   const onControl = e.target.closest?.('button,a');
-  if (!started) { if (!(onControl && (e.key === 'Enter' || e.key === ' '))) { e.preventDefault(); start(false); } return; }
+  if (!started) return; // 첫 화면에서는 버튼으로 고른다
   stir();
   if (e.key === ' ' && !onControl) { e.preventDefault(); playing ? pause() : play(); }
   else if (e.key === 'ArrowRight') seek(t + 3); else if (e.key === 'ArrowLeft') seek(t - 3);
@@ -94,10 +108,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
 addEventListener('resize', resize);
 
 resize();
-load().then(() => {
+const hasTime = new URLSearchParams(location.search).has('t');
+loadFirst().then(() => { ready = true; resize(); const rest = loadRest(); return hasTime ? rest : Promise.race([rest, new Promise(ok => setTimeout(ok, 4000))]); }).then(() => { // 느린 연결에서도 4초 뒤에는 시작할 수 있다
   const at = parseFloat(new URLSearchParams(location.search).get('t'));
-  resize(); $('go').disabled = $('mute-go').disabled = false;
-  $('go').firstElementChild.textContent = matchMedia('(pointer:coarse)').matches ? '누르면 시작합니다' : '아무 키나 누르면 시작합니다';
+  $('go').disabled = $('mute-go').disabled = false; resize();
   if (at >= 0) { started = true; body.classList.remove('gate'); body.classList.add('paused'); $('gate').hidden = true; seek(at); if (at >= END) finish(); return; }
   (function wait() { if (started) return; draw(Math.floor(performance.now() / 530) % 2 ? 0 : 1); setTimeout(wait, 90); })();
 });

@@ -24,12 +24,18 @@
 </head>
 <body class="gate">
 <main>
-  <h1 class="sr">후니데브 쇼릴</h1>
   <canvas id="stage" aria-hidden="true"></canvas>
 
   <div id="gate">
-    <button id="go" type="button" disabled><span>불러오는 중</span></button>
-    <button id="mute-go" type="button" disabled>소리 없이 보기</button>
+    <div id="intro">
+      <h1 id="title">후니데브 쇼릴</h1>
+      <p>목소리와 학습 도구, 게임 실험, 그리고 직접 만든 앱 69개.<br> 후니데브가 만든 것들을 1분&nbsp;16초에 담았습니다.</p>
+    </div>
+    <div id="cuts"></div>
+    <div id="starts">
+      <button id="go" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5q3 3.5 0 7M18.5 6q5 6 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>소리와 함께</span></button>
+      <button id="mute-go" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>무음으로</span></button>
+    </div>
   </div>
 
   <a id="site" href="https://huny.dev" target="_blank" rel="noopener" hidden></a>

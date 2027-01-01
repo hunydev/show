@@ -1,0 +1,4 @@
+<!DOCTYPE html><meta charset="utf-8"><title>정지 화면</title><base href="../"><link rel="stylesheet" href="style.css">
+<!-- 공유 이미지: ?w=1200&h=630&t=76  앱 카드: ?w=1440&h=900&t=57.05 -->
+<canvas id="c" style="position:fixed;left:0;top:0"></canvas>
+<script type="module">import { load, render } from '../js/reel.js'; const q = new URLSearchParams(location.search), c = document.getElementById('c'); c.width = +q.get('w'); c.height = +q.get('h'); await load(); render(c.getContext('2d'), c.width, c.height, +q.get('t')); document.title = 'ready';</script>
