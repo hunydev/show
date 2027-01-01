@@ -5,7 +5,7 @@ const stage = $('stage'), ctx = stage.getContext('2d', { alpha: false });
 let W = 0, H = 0, t = PRE, playing = false, started = false, muted = false, base = 0;
 
 /* 소리: 화면 시계가 기준이고, 재생할 때마다 같은 위치에서 소리를 건다 */
-let ac = null, gain = null, buffer = null, node = null, nodeAt = 0;
+let ac = null, gain = null, buffer = null, node = null, nodeAt = 0, cuedAt = 0;
 const bytes = fetch('audio/score.mp3').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
 async function wake() {
   if (!ac) {
@@ -17,7 +17,7 @@ async function wake() {
 }
 function cut() { if (node) { try { node.stop(); } catch { /* 이미 멈춤 */ } node.disconnect(); node = null; } }
 function cue() {
-  cut(); if (!playing || !buffer || ac.state !== 'running') return;
+  cuedAt = performance.now(); cut(); if (!playing || !buffer || ac.state !== 'running') return;
   const now = (performance.now() - base) / 1000; if (now >= END) return;
   node = ac.createBufferSource(); node.buffer = buffer; node.connect(gain);
   const lead = Math.max(0, -now); nodeAt = ac.currentTime + lead - Math.max(0, now);
@@ -47,7 +47,8 @@ function draw(blink = 1) { render(ctx, W, H, t, { ptr, blink, gate: started ? nu
 function tick() {
   if (!playing) return;
   t = (performance.now() - base) / 1000;
-  if (node && t > 0 && Math.abs(ac.currentTime - nodeAt - t) > .08) cue();
+  // 오디오 장치가 깨어나는 동안에는 시계가 밀리므로, 자리를 잡은 뒤에 한 번만 맞춘다
+  if (node && t > 0 && performance.now() - cuedAt > 700 && Math.abs(ac.currentTime - nodeAt - t) > .08) cue();
   ptr.p += (ptr.want - ptr.p) * .12;
   if (t >= END) { t = END; pause(); finish(); }
   draw(); if (playing) requestAnimationFrame(tick);
